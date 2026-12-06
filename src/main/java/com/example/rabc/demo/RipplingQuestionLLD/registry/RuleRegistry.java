@@ -5,15 +5,17 @@ import java.util.List;
 import java.util.Map;
 
 import com.example.rabc.demo.RipplingQuestionLLD.enums.ExpenseType;
-import com.example.rabc.demo.RipplingQuestionLLD.service.rules.ExpenseRule;
+import com.example.rabc.demo.RipplingQuestionLLD.service.rules.ExpenseRuleInterface;
 import com.example.rabc.demo.RipplingQuestionLLD.service.rules.impl.DisAllowRule;
+import com.example.rabc.demo.RipplingQuestionLLD.service.rules.impl.MaxAmountRule;
 
 public class RuleRegistry {
     public static void getRegistry() {
-        Map<ExpenseType, List<ExpenseRule>> registry = new HashMap<>();
+        Map<ExpenseType, List<ExpenseRuleInterface>> registry = new HashMap<>();
 
         registry.put(ExpenseType.AIRFARE, List.of(new DisAllowRule()));
         registry.put(ExpenseType.ENTERTAINMENT, List.of(new DisAllowRule()));
-        System.out.print(registry);
+        registry.put(ExpenseType.RESTURANT, List.of(new MaxAmountRule(75.0)));
+        
     }
 }
