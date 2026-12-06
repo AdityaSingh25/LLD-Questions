@@ -4,5 +4,5 @@ import java.util.*;
 import java.util.Optional;
 
 public interface TripRulesInterface {
-    Optional<Violation> check(List<Expense> expenses, int tripId);
+    Optional<Violation> check(List<Expense> expenses);
 }

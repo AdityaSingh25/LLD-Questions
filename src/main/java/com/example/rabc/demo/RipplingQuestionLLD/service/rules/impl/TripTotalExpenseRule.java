@@ -18,7 +18,7 @@ public class TripTotalExpenseRule implements TripRulesInterface{
     }
 
     @Override 
-    public Optional<Violation> check(List<Expense> expenses, int tripId){
+    public Optional<Violation> check(List<Expense> expenses){
 
         if(!ExpenseUtil.areAllExpensesOfSameTrip(expenses)){
             return Optional.of(new Violation("expenses are of not the same trips!"));
