@@ -1,0 +1,347 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Builder and Prototype Patterns in Java</title><style>body{max-width:720px;margin:40px auto;padding:0 20px;font:18px/1.6 Georgia,serif;color:#222;background:#fff}pre{background:#f4f4f4;padding:16px;overflow-x:auto;font-size:14px;line-height:1.5}code{font-family:Menlo,monospace;font-size:.85em}pre code{font-size:14px}blockquote{border-left:3px solid #222;margin-left:0;padding-left:16px}</style></head><body>
+<h1>Builder and Prototype Patterns in Java, Explained Simply</h1>
+<p>Two design patterns, from the first problem to interview questions, with code you can run.</p>
+<p>When a program is small, almost any code works. When it grows, classes become hard to read and easy to break. <strong>Design patterns</strong> are well-known solutions to problems that programmers keep running into.</p>
+<p>This article covers two patterns about <strong>creating objects</strong>:</p>
+<ul><li><strong>Builder:</strong> create a complicated object step by step.</li><li><strong>Prototype:</strong> create a new object by copying an existing one.</li></ul>
+<p>You only need to know what a class, an object and a constructor are.</p>
+<hr>
+<h2>Part 1: The Builder Pattern</h2>
+<h3>The idea in real life</h3>
+<p>Think about ordering a burger. You say: "Add cheese. No onions. Extra sauce. Done." You choose only what you want, in any order, and the kitchen makes the burger when you say "done".</p>
+<p>That is the Builder pattern. Now let us see why we need it.</p>
+<h3>The problem</h3>
+<p>We want a <code>User</code> class with a first name, last name, age, email and password. We also have a rule: <strong>the first name cannot be empty.</strong></p>
+<h3>Attempt 1: Public fields</h3>
+<pre><code>class User {
+    public String firstName;
+    public int age;
+}
+
+User u = new User();
+u.firstName = "";   // nobody stops this</code></pre>
+<p><strong>Problem:</strong> anyone can put anything in the fields, so we cannot enforce our rule.</p>
+<h3>Attempt 2: Private fields with setters</h3>
+<pre><code>class User {
+    private String firstName;
+
+    public void setFirstName(String firstName) {
+        if (firstName == null || firstName.isBlank()) {
+            throw new IllegalArgumentException("firstName is required");
+        }
+        this.firstName = firstName;
+    }
+}
+
+User u = new User();   // already exists, but has no name
+u.setFirstName("Aditya");</code></pre>
+<p>This is better, because the setter checks the value.</p>
+<p><strong>Problem:</strong> the object exists <em>before</em> it is valid. If someone forgets to call the setter, we have a broken user in our program.</p>
+<h3>Attempt 3: One big constructor</h3>
+<p>Let us check everything in the constructor. If a check fails, no object is created.</p>
+<pre><code>User u = new User("Aditya", "Singh", 21, "adi@example.com", "secret");</code></pre>
+<p>Invalid users are now impossible, but we get new problems:</p>
+<ul><li><strong>Order matters.</strong> Swap the email and password by mistake and Java will not complain, because both are Strings.</li><li><strong>It is hard to read.</strong> What does <code>21</code> mean? You must open the class to find out.</li><li><strong>Optional values are ugly.</strong> You end up writing <code>new User("Aditya", null, 0, null, null)</code>.</li><li><strong>Adding a field hurts.</strong> Every place that calls the constructor may need to change.</li></ul>
+<h3>Attempt 4: Many constructors</h3>
+<p>Could we write one constructor for each combination? With <code>n</code> optional fields there are <code>2^n</code> combinations. For 5 fields, that is 32 constructors.</p>
+<p>It is not even always possible:</p>
+<pre><code>User(String firstName, String email) { }
+User(String firstName, String password) { }   // compile error</code></pre>
+<p>Java sees both as <code>User(String, String)</code>, so it cannot tell them apart.</p>
+<h3>The solution: a Builder</h3>
+<p>What we really want is to give values <strong>by name</strong>, in <strong>any order</strong>, and create the object only when we are ready.</p>
+<p>So we use a helper class called <code>Builder</code>. It collects the values first, then creates the <code>User</code>.</p>
+<pre><code>// User.java
+public class User {
+    private final String firstName;
+    private final String lastName;
+    private final int age;
+    private final String email;
+    private final String password;
+
+    // private: only the Builder can call this
+    private User(Builder b) {
+        this.firstName = b.firstName;
+        this.lastName = b.lastName;
+        this.age = b.age;
+        this.email = b.email;
+        this.password = b.password;
+    }
+
+    public String getFirstName() { return firstName; }
+    public int getAge() { return age; }
+
+    public static class Builder {
+        private String firstName;
+        private String lastName;
+        private int age;
+        private String email;
+        private String password;
+
+        public Builder firstName(String firstName) {
+            this.firstName = firstName;
+            return this;
+        }
+
+        public Builder lastName(String lastName) {
+            this.lastName = lastName;
+            return this;
+        }
+
+        public Builder age(int age) {
+            if (age &lt; 0) {
+                throw new IllegalArgumentException("age cannot be negative");
+            }
+            this.age = age;
+            return this;
+        }
+
+        public Builder email(String email) {
+            this.email = email;
+            return this;
+        }
+
+        public Builder password(String password) {
+            this.password = password;
+            return this;
+        }
+
+        public User build() {
+            if (firstName == null || firstName.isBlank()) {
+                throw new IllegalArgumentException("firstName is required");
+            }
+            if (email != null &amp;&amp; password == null) {
+                throw new IllegalArgumentException("email needs a password");
+            }
+            return new User(this);
+        }
+    }
+}</code></pre>
+<p>Using it:</p>
+<pre><code>// BuilderDemo.java
+public class BuilderDemo {
+    public static void main(String[] args) {
+        User user = new User.Builder()
+                .age(21)
+                .firstName("Aditya")
+                .email("adi@example.com")
+                .password("secret")
+                .build();
+
+        System.out.println(user.getFirstName() + ", " + user.getAge());
+
+        try {
+            new User.Builder().age(21).build();   // forgot the name
+        } catch (IllegalArgumentException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+}</code></pre>
+<p>Output:</p>
+<pre><code>Aditya, 21
+Error: firstName is required</code></pre>
+<p>We skipped <code>lastName</code>, put <code>age</code> first, and can still read every value easily.</p>
+<h3>How it works, piece by piece</h3>
+<p><strong>Why does each method <code>return this</code>?</strong> <code>this</code> is the current builder. Returning it lets us call the next method on the same builder: <code>.age(21).firstName("Aditya")</code>. This is called <strong>method chaining</strong>.</p>
+<p><strong>Why is the <code>User</code> constructor private?</strong> So nobody can skip the builder and its checks. The builder can still call it because it is written inside <code>User</code>.</p>
+<p><strong>Why is <code>Builder</code> static?</strong> A non-static inner class needs an existing <code>User</code> object first. But we need the builder to <em>create</em> the user! <code>static</code> removes that requirement.</p>
+<p><strong>Why are the <code>User</code> fields <code>final</code>?</strong> Once built, the user cannot change. This is called an <strong>immutable</strong> object. It is safer, because no other code can modify it by surprise.</p>
+<h3>Where should the checks go?</h3>
+<p>This is a common mistake. Suppose we check the first name only inside <code>firstName(...)</code>. If the caller never calls that method, the check never runs!</p>
+<ul><li><strong>Check a single value</strong> (age is not negative): in its own method is fine.</li><li><strong>Check required values:</strong> in <code>build()</code>.</li><li><strong>Check values together</strong> (email needs a password): in <code>build()</code>, because only then do we have all of them.</li></ul>
+<h3>When to use Builder</h3>
+<p><strong>Use it when</strong> a class has many fields, several are optional, or values must be checked together before creation.</p>
+<p><strong>Skip it when</strong> a class has two or three required fields. <code>new Point(3, 5)</code> is perfectly clear.</p>
+<p><strong>The cost:</strong> more code, since the fields are written twice. In real projects, Lombok's <code>@Builder</code> annotation can generate the builder for you, but you must add your own validation.</p>
+<p>You may have already used this style in Java: <code>HttpRequest.newBuilder()</code> works the same way.</p>
+<hr>
+<h2>Part 2: The Prototype Pattern</h2>
+<h3>The idea in real life</h3>
+<p>You have a filled form and need another one that is almost the same. You do not write it all again. You <strong>photocopy</strong> it and change one line.</p>
+<p>That is the Prototype pattern: make a new object by copying an existing one.</p>
+<h3>This is not a copy</h3>
+<pre><code>Student b = a;</code></pre>
+<p>There is still only <strong>one</strong> student here. <code>a</code> and <code>b</code> are two names for the same object, so a change through <code>b</code> is also visible through <code>a</code>.</p>
+<h3>Copy constructor</h3>
+<p>A <strong>copy constructor</strong> takes an object of the same class and copies its fields into a new object.</p>
+<pre><code>// Student.java
+import java.util.ArrayList;
+import java.util.List;
+
+public class Student {
+    String name;
+    List&lt;Integer&gt; marks;
+
+    public Student(String name) {
+        this.name = name;
+        this.marks = new ArrayList&lt;&gt;(List.of(1, 2, 3));
+    }
+
+    // copy constructor
+    public Student(Student other) {
+        this.name = other.name;
+        this.marks = other.marks;   // there is a bug here
+    }
+}</code></pre>
+<p>Let us test it:</p>
+<pre><code>// CopyDemo.java
+public class CopyDemo {
+    public static void main(String[] args) {
+        Student a = new Student("Adi");
+        Student b = new Student(a);
+
+        b.marks.add(4);   // change only the copy
+
+        System.out.println("a: " + a.marks);
+        System.out.println("b: " + b.marks);
+    }
+}</code></pre>
+<p>Output:</p>
+<pre><code>a: [1, 2, 3, 4]
+b: [1, 2, 3, 4]</code></pre>
+<p>We changed only <code>b</code>, but <code>a</code> changed too! Why?</p>
+<h3>Shallow copy and deep copy</h3>
+<p>The variable <code>marks</code> does not hold the list itself. It holds the <strong>address</strong> of the list. We copied the address, so both students share one list.</p>
+<p>It is like sharing a link to an online document. Two people have the link, but there is only one document.</p>
+<ul><li><strong>Shallow copy:</strong> copies the address. Both objects share the inner object.</li><li><strong>Deep copy:</strong> creates a new inner object too. Nothing that can change is shared.</li></ul>
+<p>The fix is one line:</p>
+<pre><code>this.marks = new ArrayList&lt;&gt;(other.marks);</code></pre>
+<p>Output now:</p>
+<pre><code>a: [1, 2, 3]
+b: [1, 2, 3, 4]</code></pre>
+<p><strong>What about the <code>name</code> field?</strong> Sharing it is safe, because a String can never be changed after it is created. The same is true for <code>Integer</code>.</p>
+<p><strong>Be careful:</strong> <code>new ArrayList&lt;&gt;(list)</code> makes a new list, but the items inside are still shared. That is fine for Integers. For a list of changeable objects, such as <code>Address</code>, you must copy each item too.</p>
+<h3>The bigger problem: which class do we copy?</h3>
+<p>Copy constructors work well until we have child classes. Suppose we have a normal <code>Email</code>, and a <code>PremiumEmail</code> that adds <code>cc</code> and <code>bcc</code>.</p>
+<pre><code>static void resend(Email email) {
+    Email copy = new Email(email);
+}</code></pre>
+<p>This method accepts both types. But if we pass a <code>PremiumEmail</code>, we still get a plain <code>Email</code> back. The <code>cc</code> and <code>bcc</code> are silently lost, because we wrote <code>new Email</code>.</p>
+<p>We could check the type ourselves:</p>
+<pre><code>Email copy;
+if (email instanceof PremiumEmail p) {
+    copy = new PremiumEmail(p);
+} else {
+    copy = new Email(email);
+}</code></pre>
+<p>It works, but every new type of email needs another <code>if</code>, everywhere we copy. Forget one, and data is lost again.</p>
+<h3>The solution: let the object copy itself</h3>
+<p>We do not know the exact class, but <strong>the object does</strong>. So we ask the object to make the copy.</p>
+<pre><code>// Copyable.java
+public interface Copyable&lt;T&gt; {
+    T copy();
+}</code></pre>
+<p><code>T</code> is a placeholder for a type. <code>Copyable&lt;Email&gt;</code> means that <code>copy()</code> returns an <code>Email</code>.</p>
+<pre><code>// Email.java
+public class Email implements Copyable&lt;Email&gt; {
+    private final String sender;
+    private final String receiver;
+    private final String subject;
+    private final String body;
+
+    public Email(String sender, String receiver, String subject, String body) {
+        this.sender = sender;
+        this.receiver = receiver;
+        this.subject = subject;
+        this.body = body;
+    }
+
+    public Email(Email other) {
+        this.sender = other.sender;
+        this.receiver = other.receiver;
+        this.subject = other.subject;
+        this.body = other.body;
+    }
+
+    @Override
+    public Email copy() {
+        return new Email(this);
+    }
+}</code></pre>
+<pre><code>// PremiumEmail.java
+public class PremiumEmail extends Email {
+    private final String cc;
+    private final String bcc;
+
+    public PremiumEmail(String sender, String receiver, String subject,
+                        String body, String cc, String bcc) {
+        super(sender, receiver, subject, body);
+        this.cc = cc;
+        this.bcc = bcc;
+    }
+
+    public PremiumEmail(PremiumEmail other) {
+        super(other);   // copy the parent's fields
+        this.cc = other.cc;
+        this.bcc = other.bcc;
+    }
+
+    @Override
+    public PremiumEmail copy() {
+        return new PremiumEmail(this);
+    }
+}</code></pre>
+<p>Now compare both ways:</p>
+<pre><code>// PrototypeDemo.java
+public class PrototypeDemo {
+    public static void main(String[] args) {
+        Email email = new PremiumEmail(
+                "Adi", "Cosmo", "Greeting", "Hi Cosmo", "Sam", "Riya");
+
+        Email first = new Email(email);
+        Email second = email.copy();
+
+        System.out.println("Constructor: " + first.getClass().getSimpleName());
+        System.out.println("copy():      " + second.getClass().getSimpleName());
+    }
+}</code></pre>
+<p>Output:</p>
+<pre><code>Constructor: Email
+copy():      PremiumEmail</code></pre>
+<h3>Why does this work?</h3>
+<p>The variable type is <code>Email</code>, but the real object is a <code>PremiumEmail</code>. When we call an overridden method, Java looks at the <strong>real object</strong> and runs its version. This is called <strong>polymorphism</strong>.</p>
+<p>Constructors cannot be overridden, but methods can. That is why we need <code>copy()</code>.</p>
+<p>Notice that <code>copy()</code> still uses the copy constructor inside. They are a team:</p>
+<ul><li><strong>The copy constructor</strong> knows <em>how</em> to copy the fields.</li><li><strong>The <code>copy()</code> method</strong> picks <em>which class</em> to create.</li></ul>
+<h3>When to use Prototype</h3>
+<p><strong>Use it when</strong> you must copy objects without knowing their exact class, when creating an object from zero is slow, or when you need many objects that are almost the same.</p>
+<p><strong>Skip it when</strong> you have one simple class with no child classes. A copy constructor is enough. If an object can never change, you can often share it and not copy at all.</p>
+<p><strong>The cost:</strong> every child class must remember to override <code>copy()</code>, and deep copying can be tricky when objects contain other objects.</p>
+<hr>
+<h2>Part 3: Going Deeper</h2>
+<h3>Why not use Java's clone()?</h3>
+<p>Java has a built-in <code>clone()</code> method, but many developers avoid it:</p>
+<ul><li>It makes a <strong>shallow</strong> copy by default.</li><li>It creates the object <strong>without calling a constructor</strong>, so checks written there are skipped.</li><li>The <code>Cloneable</code> interface does not contain a <code>clone()</code> method, which is confusing.</li><li>It does not work well with <code>final</code> fields that need a deep copy.</li></ul>
+<p>Your own <code>copy()</code> method with a copy constructor is clearer.</p>
+<h3>Prototype registry</h3>
+<p>Sometimes we keep a few ready-made objects and copy them when needed, like templates:</p>
+<pre><code>Map&lt;String, Email&gt; templates = new HashMap&lt;&gt;();
+templates.put("welcome", new Email("Team", "", "Welcome!", "Glad you joined"));
+
+Email email = templates.get("welcome").copy();</code></pre>
+<p>This is called a <strong>prototype registry</strong>.</p>
+<h3>Using both patterns together</h3>
+<p>How do you change one value of an immutable object? Copy its values into a builder, change one, and build again. This method is often called <code>toBuilder()</code>:</p>
+<pre><code>User older = user.toBuilder().age(22).build();</code></pre>
+<p>The original user stays the same. Lombok can generate this with <code>@Builder(toBuilder = true)</code>.</p>
+<hr>
+<h2>Interview Questions</h2>
+<p><strong>1. What type of patterns are Builder and Prototype?</strong><br>Both are <strong>creational</strong> patterns, which means they deal with creating objects.</p>
+<p><strong>2. What problem does Builder solve?</strong><br>Long constructors with many optional values. It makes creation readable and allows checks before the object exists.</p>
+<p><strong>3. Why does each builder method return <code>this</code>?</strong><br>To allow method chaining.</p>
+<p><strong>4. Why is the Builder a static nested class?</strong><br>So we can create it without already having an object of the outer class.</p>
+<p><strong>5. Where do you check required fields?</strong><br>In <code>build()</code>, because a method the caller never calls cannot check anything.</p>
+<p><strong>6. Builder or Factory?</strong><br>A Factory decides <strong>which</strong> object to create, usually in one call. A Builder decides <strong>how</strong> to put together one complicated object, step by step.</p>
+<p><strong>7. What is the difference between shallow and deep copy?</strong><br>A shallow copy shares the inner objects. A deep copy creates new ones.</p>
+<p><strong>8. Why use <code>copy()</code> if we have a copy constructor?</strong><br>With a constructor, the caller must name the class. With <code>copy()</code>, the object picks its own class through polymorphism.</p>
+<p><strong>9. Is Spring's "prototype" scope the same as this pattern?</strong><br>No. Spring creates a <strong>new</strong> bean each time you ask for one. It does not copy an existing object.</p>
+<hr>
+<h2>One-Minute Revision</h2>
+<p><strong>Builder</strong></p>
+<ul><li>Problem: big, confusing constructors.</li><li>Solution: collect values by name, then call <code>build()</code>.</li><li>Remember: private constructor, static Builder, <code>return this</code>, checks in <code>build()</code>.</li><li>Real life: ordering a burger.</li></ul>
+<p><strong>Prototype</strong></p>
+<ul><li>Problem: copying an object without knowing its exact class.</li><li>Solution: the object copies itself with <code>copy()</code>.</li><li>Remember: copy constructor inside, override in every child, watch for shallow copies.</li><li>Real life: photocopying a form.</li></ul>
+<p>If you remember one line for each, make it these:</p>
+<blockquote>Builder: "Tell me what you want, and I will build it when you are ready."</blockquote>
+<blockquote>Prototype: "Do not build me from zero. Ask me to copy myself."</blockquote>
+</body></html>
