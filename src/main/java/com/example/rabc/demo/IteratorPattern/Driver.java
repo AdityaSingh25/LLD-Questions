@@ -12,7 +12,7 @@ public class Driver {
 
         UserRepository userRepository = new UserRepositoryImpl(db);
 
-        UserIterator iterator = new UserIterator(userRepository, 12);
+        UserIterator iterator = new UserIterator(userRepository, 5);
 
         UserService userService = new UserService(iterator);
 

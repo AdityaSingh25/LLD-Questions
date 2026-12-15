@@ -8,7 +8,7 @@ public class InMemoryDb {
     private List<String> users = new ArrayList<String>();
 
     public void seed() {
-        for (int i = 0; i < 25; i++) {
+        for (int i = 0; i < 4; i++) {
             users.add("User" + i);
         }
     }

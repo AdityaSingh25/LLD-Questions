@@ -13,7 +13,7 @@ public class UserIterator implements Iterator<List<String>> {
     public UserIterator(UserRepository userRepository, int limit) {
         this.userRepository = userRepository;
         this.limit = limit;
-        this.current = userRepository.findUser(limit, offset);
+        this.current = userRepository.findUserByLimit(limit, offset);
     }
 
     public boolean hasNext() {
@@ -23,7 +23,7 @@ public class UserIterator implements Iterator<List<String>> {
     public List<String> next() {
         this.offset = offset+limit;
         List<String> result = this.current;
-        this.current = this.userRepository.findUser(limit, offset);
+        this.current = this.userRepository.findUserByLimit(limit, offset);
 
         return result;
     }

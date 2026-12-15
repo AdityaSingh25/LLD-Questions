@@ -12,7 +12,7 @@ public class UserRepositoryImpl implements UserRepository{
     }
 
     @Override
-    public List<String> findUser(int limit, int offset){
+    public List<String> findUserByLimit(int limit, int offset){
         List<String> allUsers = db.getUsers();
         int start = offset;
         int end = Math.min(start + limit, allUsers.size());

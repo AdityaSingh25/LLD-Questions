@@ -4,5 +4,5 @@ import java.util.List;
 
 public interface UserRepository {
     
-    public List<String> findUser(int limit, int offset);
+    public List<String> findUserByLimit(int limit, int offset);
 }
