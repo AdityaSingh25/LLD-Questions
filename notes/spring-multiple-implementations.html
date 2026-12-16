@@ -1,0 +1,225 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>One Interface, Many Implementations: How Spring Boot Picks the Right One</title><style>body{max-width:720px;margin:40px auto;padding:0 20px;font:18px/1.6 Georgia,serif;color:#222;background:#fff}pre{background:#f4f4f4;padding:16px;overflow-x:auto;font-size:14px;line-height:1.5}code{font-family:Menlo,monospace;font-size:.85em}pre code{font-size:14px}blockquote{border-left:3px solid #222;margin-left:0;padding-left:16px}</style></head><body>
+<h1>One Interface, Many Implementations: How Spring Boot Picks the Right One</h1>
+<p>@Primary, @Qualifier, and the Factory pattern without a single if/else.</p>
+<p>When an interface has only one implementation, Spring Boot connects everything for you. Add a second implementation, and your app suddenly refuses to start.</p>
+<p>This article explains why that happens and the four ways to fix it. You only need to know what an interface and a constructor are.</p>
+<hr>
+<h2>The Easy Case: One Implementation</h2>
+<pre><code>public interface ProductService {
+    List&lt;String&gt; getAllProducts();
+}
+
+@Service
+public class ProductServiceImpl implements ProductService {
+    public List&lt;String&gt; getAllProducts() {
+        return List.of("Phone", "Laptop");
+    }
+}</code></pre>
+<p>The controller asks for the <strong>interface</strong>, not the class:</p>
+<pre><code>@RestController
+public class ProductController {
+    private final ProductService productService;
+
+    public ProductController(ProductService productService) {
+        this.productService = productService;
+    }
+}</code></pre>
+<p>We never wrote <code>new ProductServiceImpl()</code>. Spring saw that the constructor needs a <code>ProductService</code>, found the only class that is one, created it, and passed it in.</p>
+<p>This is called <strong>dependency injection</strong>: Spring creates your objects and gives each one what it needs.</p>
+<hr>
+<h2>How Spring Does It</h2>
+<p>Spring is not magic. It is ordinary Java code that runs before yours.</p>
+<p><strong>Step 1: Find the classes.</strong> <code>@SpringBootApplication</code> tells Spring to look through your main class's package and every package inside it. It picks out classes marked with <code>@Service</code>, <code>@Component</code>, <code>@Repository</code> or <code>@RestController</code>.</p>
+<p><strong>Step 2: Give each one a name.</strong> By default, the name is the class name with a small first letter, so <code>ProductServiceImpl</code> becomes <code>productServiceImpl</code>. You can choose your own name with <code>@Service("myName")</code>.</p>
+<p><strong>Step 3: Create the objects.</strong> Spring calls each constructor, just like <code>new</code> would. It uses a Java feature called <strong>reflection</strong>, which lets code create objects of classes it only discovers while running.</p>
+<p><strong>Step 4: Store them.</strong> Spring keeps every object in its own big map: name to object. These objects are called <strong>beans</strong>.</p>
+<p><strong>Step 5: Fill in constructors.</strong> When a constructor needs something, Spring looks in its map, finds a bean of the right type, and passes it in.</p>
+<hr>
+<h2>The Problem: Two Implementations</h2>
+<p>Now we get products from two shops:</p>
+<pre><code>@Service("amazon")
+public class AmazonProductService implements ProductService {
+    public List&lt;String&gt; getAllProducts() {
+        return List.of("Amazon Phone", "Amazon Echo");
+    }
+}
+
+@Service("flipkart")
+public class FlipkartProductService implements ProductService {
+    public List&lt;String&gt; getAllProducts() {
+        return List.of("Flipkart Laptop", "Flipkart Shoes");
+    }
+}</code></pre>
+<p>The controller still asks for one <code>ProductService</code>. But Spring now has two. Which one should it give?</p>
+<p>Spring does not guess. The app fails to start with an error that says it needed a single bean, but found 2.</p>
+<p>There are four ways to tell Spring what you want.</p>
+<hr>
+<h2>Way 1: @Primary, a Default</h2>
+<pre><code>@Service("amazon")
+@Primary
+public class AmazonProductService implements ProductService { ... }</code></pre>
+<p><code>@Primary</code> means "if someone asks for a <code>ProductService</code> and does not say which one, give them this one."</p>
+<p><strong>Use it when</strong> one implementation is the normal choice, and the other is used only in a few places.</p>
+<hr>
+<h2>Way 2: @Qualifier, Choose by Name</h2>
+<pre><code>@RestController
+public class ProductController {
+    private final ProductService productService;
+
+    public ProductController(@Qualifier("flipkart") ProductService productService) {
+        this.productService = productService;
+    }
+}</code></pre>
+<p><code>@Qualifier("flipkart")</code> asks for the bean with exactly that name. It wins over <code>@Primary</code>.</p>
+<p><strong>Use it when</strong> different classes need different implementations.</p>
+<p><strong>Watch out with Lombok:</strong> by default, <code>@RequiredArgsConstructor</code> does not copy <code>@Qualifier</code> into the constructor it creates, so your choice can be ignored. Write the constructor yourself, or set up Lombok's <code>copyableAnnotations</code> option.</p>
+<hr>
+<h2>Way 3: The Factory Pattern with a Map</h2>
+<p>Ways 1 and 2 decide <strong>once, when the app starts</strong>. But what if the user decides, on each request?</p>
+<pre><code>GET /products/amazon    → use Amazon
+GET /products/flipkart  → use Flipkart</code></pre>
+<p>This is the job of the <strong>Factory pattern</strong>: give me a type, and I return the right object.</p>
+<p>The usual way is a chain of if/else:</p>
+<pre><code>if (type.equals("amazon")) return amazonService;
+else if (type.equals("flipkart")) return flipkartService;</code></pre>
+<p>Every new shop means another <code>if</code>. Spring offers something much cleaner.</p>
+<h3>Ask Spring for all of them</h3>
+<pre><code>// ProductServiceFactory.java
+import java.util.Map;
+import org.springframework.stereotype.Component;
+
+@Component
+public class ProductServiceFactory {
+
+    private final Map&lt;String, ProductService&gt; services;
+
+    public ProductServiceFactory(Map&lt;String, ProductService&gt; services) {
+        this.services = services;
+        System.out.println("Factory got: " + services.keySet());
+    }
+
+    public ProductService get(String type) {
+        ProductService service = services.get(type);
+        if (service == null) {
+            throw new IllegalArgumentException("Unknown type: " + type);
+        }
+        return service;
+    }
+}</code></pre>
+<p>When you start the app, it prints:</p>
+<pre><code>Factory got: [amazon, flipkart]</code></pre>
+<p>We never filled that map. <strong>Spring did.</strong></p>
+<h3>Where does the map come from?</h3>
+<p>It is the same constructor injection as before. Spring reads the constructor's parameter type and sees <code>Map&lt;String, ProductService&gt;</code>. It has a rule for that: "give every bean of type <code>ProductService</code>, using each bean's name as the key."</p>
+<p>So Spring goes through its own big map, keeps only the <code>ProductService</code> beans, and passes them in. In plain Java, it would look like this:</p>
+<pre><code>Map&lt;String, ProductService&gt; services = new HashMap&lt;&gt;();
+services.put("amazon", new AmazonProductService());
+services.put("flipkart", new FlipkartProductService());
+
+new ProductServiceFactory(services);</code></pre>
+<p>Spring writes that part for you. This is called <strong>collection injection</strong>, and Spring has supported it since version 2.5, in 2007.</p>
+<p>The parameter type decides what Spring gives you:</p>
+<ul><li><code>ProductService</code>: the <strong>one</strong> matching bean, or an error if there are two.</li><li><code>List&lt;ProductService&gt;</code>: <strong>all</strong> matching beans, in a list.</li><li><code>Map&lt;String, ProductService&gt;</code>: <strong>all</strong> matching beans, with their names as keys.</li></ul>
+<h3>Using the factory</h3>
+<pre><code>// ProductController.java
+import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class ProductController {
+
+    private final ProductServiceFactory factory;
+
+    public ProductController(ProductServiceFactory factory) {
+        this.factory = factory;
+    }
+
+    @GetMapping("/products/{type}")
+    public List&lt;String&gt; getAll(@PathVariable String type) {
+        return factory.get(type).getAllProducts();
+    }
+}</code></pre>
+<h3>The whole flow</h3>
+<p><strong>At startup, once:</strong></p>
+<pre><code>Spring needs ProductController
+  → it needs ProductServiceFactory
+    → it needs Map&lt;String, ProductService&gt;
+      → create AmazonProductService   (name: "amazon")
+      → create FlipkartProductService (name: "flipkart")
+    → build the map, create the factory
+  → create the controller</code></pre>
+<p>Spring always creates what a class needs before the class itself.</p>
+<p><strong>On every request:</strong></p>
+<pre><code>GET /products/amazon
+  → controller.getAll("amazon")
+  → factory.get("amazon")       a quick map lookup
+  → AmazonProductService.getAllProducts()
+  → ["Amazon Phone","Amazon Echo"]</code></pre>
+<h3>Adding a new shop</h3>
+<pre><code>@Service("myntra")
+public class MyntraProductService implements ProductService {
+    public List&lt;String&gt; getAllProducts() {
+        return List.of("Myntra T-shirt");
+    }
+}</code></pre>
+<p>Restart, and <code>/products/myntra</code> works. We did not touch the factory or the controller. This follows the <strong>Open/Closed principle</strong>: open to new features, closed to changes in old code.</p>
+<h3>A bad type should be the user's fault</h3>
+<p><code>/products/abc</code> throws <code>IllegalArgumentException</code>, which becomes a <strong>500 error</strong> by default. A wrong value from the user should be a <strong>400</strong>. Handle it in one place:</p>
+<pre><code>// ErrorResponse.java
+public record ErrorResponse(int status, String message) {}</code></pre>
+<pre><code>// GlobalExceptionHandler.java
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity&lt;ErrorResponse&gt; handleBadInput(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorResponse(400, ex.getMessage()));
+    }
+}</code></pre>
+<p>Now the response is:</p>
+<pre><code>{"status":400,"message":"Unknown type: abc"}</code></pre>
+<p><code>IllegalArgumentException</code> is an <strong>unchecked</strong> exception, so <code>get()</code> does not need <code>throws</code> in its signature.</p>
+<hr>
+<h2>Way 4: Choose from Configuration</h2>
+<p>Sometimes you want only one implementation, but which one depends on the environment. For example, a fake service on your laptop and the real one on the server.</p>
+<pre><code>@Service
+@ConditionalOnProperty(name = "product.source", havingValue = "amazon")
+public class AmazonProductService implements ProductService { ... }
+
+@Service
+@ConditionalOnProperty(name = "product.source", havingValue = "flipkart")
+public class FlipkartProductService implements ProductService { ... }</code></pre>
+<pre><code>product.source=amazon</code></pre>
+<p>Only the matching class becomes a bean. There is just one, so a plain <code>ProductService</code> works with no extra annotation. <code>@Profile("dev")</code> works in a similar way, based on the active profile.</p>
+<hr>
+<h2>Which Way Should I Use?</h2>
+<ul><li><strong>One is the usual default:</strong> <code>@Primary</code></li><li><strong>A specific class needs a specific one:</strong> <code>@Qualifier</code></li><li><strong>The user or request decides:</strong> a <code>Map</code> factory</li><li><strong>The environment or a setting decides:</strong> <code>@ConditionalOnProperty</code> or <code>@Profile</code></li></ul>
+<hr>
+<h2>Common Doubts</h2>
+<p><strong>Do I have to write <code>@Service("amazon")</code> for the map to work?</strong><br>No. Every bean always has a name. Without it, the key is <code>amazonProductService</code>. Choosing the name just gives you short keys that match your URL.</p>
+<p><strong>Can I build a <code>Map&lt;String, String&gt;</code> this way?</strong><br>No. Spring fills the map with <strong>beans</strong>, and plain Strings are not beans. For normal data, create the map yourself.</p>
+<p><strong>How do I test the factory without Spring?</strong><br>Pass the map yourself:</p>
+<pre><code>var factory = new ProductServiceFactory(Map.of(
+        "amazon", new AmazonProductService(),
+        "flipkart", new FlipkartProductService()
+));</code></pre>
+<p>The factory does not depend on Spring at all, which makes it easy to test.</p>
+<hr>
+<h2>Interview Questions</h2>
+<p><strong>1. Two beans implement the same interface. What happens?</strong><br>The app fails to start, because Spring cannot choose one by type alone.</p>
+<p><strong>2. <code>@Primary</code> or <code>@Qualifier</code>?</strong><br><code>@Primary</code> sets a default. <code>@Qualifier</code> picks one by name and wins over <code>@Primary</code>.</p>
+<p><strong>3. How do you choose an implementation at runtime?</strong><br>Inject <code>Map&lt;String, Interface&gt;</code> and look up the key. It is the Factory pattern without if/else.</p>
+<p><strong>4. Where do the map keys come from?</strong><br>From the bean names: the value in <code>@Service("...")</code>, or the class name with a small first letter.</p>
+<p><strong>5. Why ask for the interface instead of the class?</strong><br>So the implementation can be swapped without changing the code that uses it.</p>
+<hr>
+<h2>One-Minute Revision</h2>
+<ul><li>Spring creates your beans and fills every constructor for you.</li><li>One implementation: it just works.</li><li>Two implementations: Spring needs help.</li><li>Default: <code>@Primary</code>. By name: <code>@Qualifier</code>.</li><li>Per request: a <code>Map&lt;String, Interface&gt;</code>, filled by Spring.</li><li>Per environment: <code>@ConditionalOnProperty</code> or <code>@Profile</code>.</li></ul>
+<blockquote>Spring stores every bean by name. Ask for one and you get one. Ask for a Map and you get them all.</blockquote>
+</body></html>
