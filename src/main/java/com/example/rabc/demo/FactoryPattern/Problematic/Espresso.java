@@ -1,4 +1,4 @@
-package com.example.rabc.demo.AdapterPattern.Problematic;
+package com.example.rabc.demo.FactoryPattern.Problematic;
 
 public class Espresso implements CoffeeInterface{
     
@@ -16,5 +16,5 @@ public class Espresso implements CoffeeInterface{
     public void brew(){
         
     }
-    
+
 }

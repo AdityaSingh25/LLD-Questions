@@ -1,6 +1,6 @@
-package com.example.rabc.demo.AdapterPattern.Problematic;
+package com.example.rabc.demo.FactoryPattern.Better;
 
-public class Cappucino implements CoffeeInterface{
+public class Espresso implements CoffeeInterface{
     
     @Override
     public void boil(){
@@ -16,5 +16,5 @@ public class Cappucino implements CoffeeInterface{
     public void brew(){
         
     }
-
+    
 }

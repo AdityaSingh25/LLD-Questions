@@ -1,4 +1,4 @@
-package com.example.rabc.demo.AdapterPattern.Better;
+package com.example.rabc.demo.FactoryPattern.Problematic;
 
 public interface CoffeeInterface {
     void boil();
